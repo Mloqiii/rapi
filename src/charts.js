@@ -140,8 +140,28 @@ const tables = {
   scatter: (c) => table([c.x.name, c.y.name], c.points.slice(0, 50).map((p) => [fmt(p[0], c.x), fmt(p[1], c.y)])),
 };
 
+/** A small picture of a chart, to recognise it by. */
+export function thumb(c) {
+  const W = 132, H = 72, P = 8, w = W - 2 * P, b = H - P, svg = h('svg', { viewBox: `0 0 ${W} ${H}`, class: 'thumb', 'aria-hidden': 'true' });
+  const up = (v, lo, hi) => b - ((v - lo) / (hi - lo || 1)) * (H - 2 * P);
+  if (c.type === 'line') {
+    const seen = c.values.map((v, i) => [v, i]).filter(([v]) => v != null), vs = seen.map((x) => x[0]), lo = c.m.agg === 'sum' ? Math.min(0, ...vs) : Math.min(...vs), hi = Math.max(...vs);
+    svg.append(h('path', { d: seen.map(([v, i], k) => `${k ? 'L' : 'M'}${(P + (w * i) / (c.values.length - 1)).toFixed(1)} ${up(v, lo, hi).toFixed(1)}`).join(''), fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  } else if (c.type === 'bars') {
+    const items = c.items.slice(0, 5), max = Math.max(...items.map((i) => Math.abs(i.value))) || 1, step = (H - 2 * P) / items.length;
+    items.forEach((i, k) => svg.append(h('rect', { x: P, y: P + k * step + 1, width: Math.max(2, (w * Math.abs(i.value)) / max), height: Math.min(12, step - 2), rx: 2, fill: 'currentColor' })));
+  } else if (c.type === 'hist') {
+    const max = Math.max(...c.bins.map((x) => x.n)), step = w / c.bins.length;
+    c.bins.forEach((x, i) => svg.append(h('rect', { x: P + i * step, y: up(x.n, 0, max), width: Math.max(1, step - 1.5), height: b - up(x.n, 0, max), fill: 'currentColor' })));
+  } else {
+    const few = c.points.filter((_, i) => i % Math.ceil(c.points.length / 70) === 0), [x, y] = [0, 1].map((k) => few.map((p) => p[k])), [x0, x1, y0, y1] = [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)];
+    few.forEach((p) => svg.append(h('circle', { cx: P + (w * (p[0] - x0)) / (x1 - x0 || 1), cy: up(p[1], y0, y1), r: 2.2, fill: 'currentColor', 'fill-opacity': 0.55 })));
+  }
+  return svg;
+}
+
 export function chartCard(c) {
   const more = h('details', {}, h('summary', {}, c.type === 'scatter' ? 'Show the first 50 dots as a table' : 'Show as a table'));
   more.ontoggle = () => { if (more.open && more.childElementCount === 1) more.append(tables[c.type](c)); };
-  return h('article', { class: 'card' + (c.wide ? ' wide' : '') }, h('h3', {}, c.title), h('p', { class: 'says' }, c.says), { line, bars, hist, scatter }[c.type](c), more);
+  return h('article', { tabindex: -1, class: 'card' + (c.wide ? ' wide' : '') }, h('h3', {}, c.title), h('p', { class: 'says' }, c.says), { line, bars, hist, scatter }[c.type](c), more);
 }

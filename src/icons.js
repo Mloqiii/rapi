@@ -12,6 +12,7 @@ const PATHS = {
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.700l1-1',
   target: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6', clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 8v4.500l3 2',
   assume: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M9.8 10a2.3 2.3 0 1 1 3.2 2.200c-.7.3-1 .7-1 1.400M12 16.400v.1',
+  filter: 'M4 5h16l-6 7.5v6l-4-2v-4z', close: 'M6 6l12 12M18 6L6 18',
   lock: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3', download: 'M12 4v11M7.5 11l4.5 4.5 4.5-4.500M5 20h14',
 };
 export const icon = (name, size = 22) => h('svg', { viewBox: '0 0 24 24', width: size, height: size, class: 'icon', 'aria-hidden': 'true' }, h('path', { d: PATHS[name], fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));

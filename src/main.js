@@ -1,7 +1,7 @@
 import '@fontsource-variable/figtree/wght.css';
 import '@fontsource-variable/gabarito/wght.css';
 import './style.css';
-import { chartCard, h, table } from './charts.js';
+import { chartCard, h, table, thumb } from './charts.js';
 import { fmt, int } from './words.js';
 import { icon } from './icons.js';
 // Built into the page, so a tab left open during an update never asks for a file that is gone
@@ -220,22 +220,61 @@ function drawCleaning() {
 
 // ---------- Filters ----------
 const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
+/** Quick date choices, counted back from the last date in the file rather than from today. */
+function periods({ lo, hi }) {
+  const end = new Date(hi + 864e5), back = (n) => Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - n, end.getUTCDate());
+  const from = new Date(lo).getUTCFullYear(), to = new Date(hi).getUTCFullYear(), years = to > from && to - from < 8 ? Array.from({ length: to - from + 1 }, (_, i) => to - i) : [];
+  return [['Latest 3 months', back(3), null], ['Latest 6 months', back(6), null], ['Latest 12 months', back(12), null]].filter((p) => p[1] > lo)
+    .concat(years.map((y) => [String(y), Date.UTC(y, 0, 1), Date.UTC(y, 11, 31)]));
+}
 function drawFilters() {
-  const d = data.dates, pick = (label, options, value, onchange) => { const s = h('select', {}, options.map(([v, t]) => h('option', { value: v, selected: v === value }, t))); s.onchange = () => { onchange(s.value); analyse(); }; return h('label', {}, label, s); };
-  const day = (label, key) => { const i = h('input', { type: 'date', min: isoDay(d.lo), max: isoDay(d.hi) }); i.onchange = () => { filters[key] = i.value ? Date.parse(i.value) : null; analyse(); }; return h('label', {}, label, i); };
-  const goal = pick('For this figure', [['1', 'Higher is better'], ['-1', 'Lower is better']], String(filters.good), (v) => (filters.good = +v));
-  const reset = h('button', { type: 'button', class: 'quiet', onclick: () => { const { measure, good } = filters; show(data); Object.assign(filters, { measure, good }); drawFilters(); analyse(); } }, 'Clear filters');
-  const box = h('input', { type: 'checkbox', id: 'skip' });
+  const d = data.dates, wasOpen = el.filters.querySelector('details')?.open ?? innerWidth > 760;
+  const pick = (label, options, value, onchange) => {
+    const s = h('select', { class: value ? 'on' : '' }, options.map(([v, t]) => h('option', { value: v, selected: v === value }, t)));
+    s.onchange = () => { s.classList.toggle('on', s.value !== ''); onchange(s.value); analyse(); };
+    return h('label', {}, label, s);
+  };
+  const goal = () => h('fieldset', { class: 'goal' }, h('legend', {}, 'What is better?'), h('div', {}, [[1, 'Higher'], [-1, 'Lower']].map(([v, t]) => h('label', {}, h('input', { type: 'radio', name: 'goal', checked: filters.good === v, onchange: () => { filters.good = v; analyse(); } }), h('span', {}, t)))));
+  const measure = h('select', {}, data.measures.map((m) => h('option', { value: m.id, selected: m.id === filters.measure }, m.name)));
+  measure.onchange = () => { filters.measure = measure.value; filters.good = data.measures.find((m) => m.id === measure.value).good; el.filters.querySelector('.goal').replaceWith(goal()); analyse(); };
+
+  let when = null;
+  if (d) {
+    const choices = periods(d), at = choices.findIndex(([, a, b]) => a === filters.from && b === filters.to), own = at < 0 && (filters.from || filters.to);
+    const day = (label, key) => { const i = h('input', { type: 'date', min: isoDay(d.lo), max: isoDay(d.hi), value: filters[key] ? isoDay(filters[key]) : null }); i.onchange = () => { filters[key] = i.value ? Date.parse(i.value) : null; analyse(); }; return h('label', {}, label, i); };
+    const custom = h('div', { class: 'custom', hidden: !own }, day('From', 'from'), day('To', 'to'));
+    when = [pick('Dates', [['', 'All dates'], ...choices.map(([t], i) => [String(i), t]), ['own', 'Choose dates']], own ? 'own' : at < 0 ? '' : String(at), (v) => {
+      custom.hidden = v !== 'own';
+      if (v !== 'own') [, filters.from, filters.to] = choices[v] ?? [null, null, null];
+      custom.querySelectorAll('input').forEach((i, k) => { const t = [filters.from, filters.to][k]; i.value = t ? isoDay(t) : ''; });
+    }), custom];
+  }
+  const box = h('input', { type: 'checkbox', role: 'switch', id: 'skip', checked: filters.skipFlagged });
   box.onchange = () => { filters.skipFlagged = box.checked; analyse(); };
   el.skip = box;
-  el.filters.replaceChildren(h('details', { open: innerWidth > 760 }, h('summary', {}, 'Filters'), h('div', { class: 'controls' },
-    data.measures.length > 1 ? pick('Main figure', data.measures.map((m) => [m.id, m.name]), filters.measure, (v) => { const m = data.measures.find((x) => x.id === v); filters.measure = v; filters.good = m.good; goal.querySelector('select').value = m.good; }) : null,
-    goal, d ? [day('From', 'from'), day('To', 'to')] : null,
-    data.filters.map((c) => pick(c.name, [['', 'All'], ...c.values.map((v) => [v, v])], '', (v) => { if (v) filters.cats[c.name] = v; else delete filters.cats[c.name]; })),
-    data.flagged ? h('label', { class: 'tick' }, box, `Leave out ${int(data.flagged)} flagged ${data.flagged === 1 ? 'row' : 'rows'}`) : null, reset)));
+  el.chips = h('div', { class: 'chips' });
+  el.filters.replaceChildren(h('details', { open: wasOpen }, h('summary', {}, icon('filter'), 'Filters'),
+    h('div', { class: 'controls' },
+      h('div', { class: 'measure', role: 'group', 'aria-label': 'What to measure' }, h('h3', {}, 'What to measure'), h('div', {}, data.measures.length > 1 ? h('label', {}, 'Main figure', measure) : null, goal())),
+      h('div', { class: 'narrow', role: 'group', 'aria-label': 'Which rows to include' }, h('h3', {}, 'Which rows to include'), h('div', {}, when,
+        data.filters.map((c) => pick(c.name, [['', 'All'], ...c.values.map((v) => [v, v])], filters.cats[c.name] ?? '', (v) => { if (v) filters.cats[c.name] = v; else delete filters.cats[c.name]; }))),
+        data.flagged ? h('label', { class: 'tick' }, box, `Leave out ${int(data.flagged)} unusual ${data.flagged === 1 ? 'row' : 'rows'}`) : null))), el.chips);
+}
+/** What is switched on, always in view. Each tag removes itself. */
+function drawChips(r) {
+  const drop = (change) => () => { change(); drawFilters(); analyse(); el.filters.querySelector('summary').focus(); };
+  const d = data.dates, named = d && periods(d).find(([, a, b]) => a === filters.from && b === filters.to);
+  const on = [
+    ...(filters.from || filters.to ? [[named ? named[0] : [filters.from && `From ${isoDay(filters.from)}`, filters.to && `${filters.from ? 'to' : 'To'} ${isoDay(filters.to)}`].filter(Boolean).join(' '), () => (filters.from = filters.to = null)]] : []),
+    ...Object.entries(filters.cats).map(([k, v]) => [`${k}: ${v}`, () => delete filters.cats[k]]),
+    ...(filters.skipFlagged ? [['Unusual rows left out', () => (filters.skipFlagged = false)]] : []),
+  ];
+  fill(el.chips, h('span', {}, on.length ? `${int(r.rows)} of ${int(r.of)} rows` : `All ${int(r.of)} rows included`),
+    ...on.map(([t, undo]) => h('button', { type: 'button', class: 'chip', 'aria-label': `Remove filter: ${t}`, onclick: drop(undo) }, t, icon('close', 16))),
+    on.length > 1 ? h('button', { type: 'button', class: 'quiet', onclick: drop(() => { filters.cats = {}; filters.from = filters.to = null; filters.skipFlagged = false; }) }, 'Clear all') : null);
 }
 function activeFilters() {
-  return [...Object.entries(filters.cats).map(([k, v]) => `${k}: ${v}`), ...(filters.from ? [`from ${isoDay(filters.from)}`] : []), ...(filters.to ? [`to ${isoDay(filters.to)}`] : []), ...(filters.skipFlagged ? ['flagged rows left out'] : [])];
+  return [...Object.entries(filters.cats).map(([k, v]) => `${k}: ${v}`), ...(filters.from ? [`from ${isoDay(filters.from)}`] : []), ...(filters.to ? [`to ${isoDay(filters.to)}`] : []), ...(filters.skipFlagged ? ['unusual rows left out'] : [])];
 }
 
 // ---------- Dashboard, summary and plan ----------
@@ -245,7 +284,7 @@ async function analyse() {
   let r;
   try { r = await ask('analyse', { filters, active: activeFilters() }); } catch (e) { if (mine === latest) startPage(e.message); return; }
   if (mine !== latest) return;
-  drawDashboard(r); drawSummary(r); drawPlan(r);
+  drawChips(r); drawDashboard(r); drawSummary(r); drawPlan(r);
   if (view !== 'cleaning') say(`Showing ${int(r.rows)} of ${int(r.of)} rows.`);
 }
 const scope = (r) => { const on = activeFilters(); return on.length ? `Showing ${int(r.rows)} of ${int(r.of)} rows (${on.join(', ')}).` : `Showing all ${int(r.of)} rows.`; };
@@ -260,13 +299,20 @@ function drawDashboard(r) {
     r.charts.length ? h('div', { class: 'cards' }, r.charts.map(chartCard)) : h('div', { class: 'card' }, h('h3', {}, 'There is not enough here to chart'), h('p', {}, 'Charts need at least a few rows with a number, a date or a repeated label.')),
     next('summary', 'Read the summary'));
 }
+/** Two or more bars that show the comparison a finding talks about. */
+const compare = (rows) => {
+  const max = Math.max(...rows.map((x) => x.value));
+  return max > 0 && rows.every((x) => x.value >= 0) ? h('div', { class: 'compare' }, rows.map((x) => h('div', { class: x.main ? 'main' : '' }, h('span', {}, x.name), h('span', { class: 'track' }, h('i', { style: `width:max(2px,${(x.value / max) * 100}%)` })), h('b', {}, x.text)))) : null;
+};
 function drawSummary(r) {
   if (!r.rows) return page('summary', ...empty('Summary'));
-  const s = r.summary;
+  const s = r.summary, [total, ...rest] = s.findings;
+  const seeChart = (i) => { go('dashboard'); const card = el.dashboard.querySelectorAll('.cards > .card')[i]; card.scrollIntoView(); card.focus({ preventScroll: true }); };
   page('summary', [h('h1', {}, 'Summary'), h('p', { class: 'lede' }, scope(r))],
-    h('section', {}, h('h2', {}, 'Main findings'), h('ul', { class: 'findings' }, s.findings.map((f) => h('li', { class: f.kind }, icon(f.kind), h('div', {}, h('h3', {}, f.head), h('p', {}, f.text)))))),
-    h('section', {}, h('h2', {}, 'What this data is'), s.about.map((t) => h('p', {}, t))),
-    r.charts.length ? h('section', {}, h('h2', {}, 'What each chart shows'), h('dl', { class: 'explain' }, r.charts.map((c) => [h('dt', {}, c.title), h('dd', {}, c.says)]))) : null,
+    h('section', {}, h('h2', {}, 'Main findings'),
+      h('div', { class: 'headline' }, h('div', {}, h('h3', {}, total.head), h('p', {}, total.text)), h('dl', {}, s.facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))))),
+      h('ul', { class: 'findings' }, rest.map((f) => h('li', { class: 'is-' + f.kind }, h('h3', {}, icon(f.kind), f.head), f.compare ? compare(f.compare) : null, h('p', {}, f.text))))),
+    r.charts.length ? h('section', {}, h('h2', {}, 'What each chart shows'), h('ul', { class: 'explain' }, r.charts.map((c, i) => h('li', {}, thumb(c), h('div', {}, h('h3', {}, c.title), h('p', {}, c.says)), h('button', { type: 'button', class: 'second', 'aria-label': `See the chart: ${c.title}`, onclick: () => seeChart(i) }, 'See chart'))))) : null,
     h('section', { class: 'check now' }, h('h2', {}, 'What to be careful about'), s.caveats.length ? h('ul', {}, s.caveats.map((t) => h('li', {}, t))) : h('p', {}, 'No problems were found that would change these results.')),
     next('plan', 'See the business plan'));
 }

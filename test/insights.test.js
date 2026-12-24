@@ -139,6 +139,12 @@ test('yes/no and 0/1 columns become a share', () => {
   near(a.all.value, 25);
 });
 
+test('findings carry the numbers behind their comparison bars', () => {
+  const { summary: s } = all(shops()), fell = s.findings.find((f) => f.head === 'North fell the most');
+  assert.deepEqual(fell.compare.map((x) => [x.value, x.main]), [[8400, false], [4200, true]]);
+  assert.deepEqual(s.facts[0], ['Rows', '2,016']);
+});
+
 test('money and percent formatting', () => {
   assert.equal(fmt(1234.5, { currency: 'MYR' }), 'RM 1,235');
   assert.equal(fmt(-5.5, { currency: 'USD' }), '-$5.50');
