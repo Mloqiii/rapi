@@ -2,6 +2,8 @@ import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
 import './style.css';
 import { chartCard, h, table } from './charts.js';
 import { fmt, int } from './words.js';
+// Built into the page, so a tab left open during an update never asks for a file that is gone
+import FileWorker from './worker.js?worker&inline';
 
 const $ = (id) => document.getElementById(id), main = $('main');
 /** Like replaceChildren, but skips parts that are not needed. */
@@ -10,19 +12,23 @@ const say = (text) => { $('live').textContent = text; };
 const VIEWS = [['cleaning', 'Cleaning'], ['dashboard', 'Dashboard'], ['summary', 'Summary'], ['plan', 'Business plan']];
 
 // ---------- Worker ----------
-let worker, calls = new Map(), nextId = 0;
+let worker, calls = new Map(), nextId = 0, size = 0;
 function startWorker() {
   worker?.terminate();
   calls = new Map();
-  worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  worker = new FileWorker();
   worker.onmessage = ({ data }) => {
     if (data.progress) return showProgress(data.progress);
     const c = calls.get(data.id);
     calls.delete(data.id);
     data.error ? c?.reject(new Error(data.error)) : c?.resolve(data.result);
   };
-  // The browser ends the worker when it runs out of memory
-  worker.onerror = () => { for (const c of calls.values()) c.reject(new Error('This file is too big for this browser to hold in memory. Split it, for example by year, or close other tabs and try again.')); calls.clear(); };
+  // The browser ends the worker when it runs out of memory, which a small file does not cause
+  worker.onerror = () => {
+    const text = size > 10 * 1024 * 1024 ? 'This file is too big for this browser to hold in memory. Split it, for example by year, or close other tabs and try again.' : 'Rapi stopped unexpectedly. This is not caused by the size of your file. Refresh the page and try again.';
+    for (const c of calls.values()) c.reject(new Error(text));
+    calls.clear();
+  };
 }
 const ask = (type, payload, transfer = []) => new Promise((resolve, reject) => { const id = ++nextId; calls.set(id, { resolve, reject }); worker.postMessage({ id, type, payload }, transfer); });
 
@@ -71,6 +77,7 @@ async function load(f) {
   busy(f.name);
   try {
     if (f.size > 200 * 1024 * 1024) throw new Error(`This file is ${Math.round(f.size / 1048576)} MB. The limit is 200 MB. Split it, for example by year, or remove columns you do not need.`);
+    size = f.size;
     startWorker();
     const buffer = await f.arrayBuffer().catch(() => { throw new Error('The browser could not read this file. If it is open in another program or stored online, save a copy on this device and try again.'); });
     const result = await ask('load', { buffer, name: f.name }, [buffer]);

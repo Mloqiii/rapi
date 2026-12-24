@@ -5,7 +5,7 @@ import { cellText, clean, csvCell, toCsv } from './clean.js';
 import { compute, describe } from './analyse.js';
 import { charts, flagMatters, flagText, kpis, plan, summary } from './words.js';
 
-let sheets, raw, table, report, roles, opts = {};
+let sheets, raw, table, report, roles, opts = {}, bytes = 0;
 
 const tell = (stage, share) => postMessage({ progress: { stage, share } });
 
@@ -32,6 +32,7 @@ const actions = {
   async load({ buffer, name }) {
     tell('Reading your file', 0);
     let last = 0;
+    bytes = buffer.byteLength;
     const file = await readFile(buffer, name, readXlsx, (s) => { if (s - last > 0.03) tell('Reading your file', (last = s)); });
     sheets = file.sheets;
     opts = {};
@@ -72,6 +73,6 @@ onmessage = async ({ data: { id, type, payload } }) => {
     postMessage({ id, result: await actions[type](payload ?? {}) });
   } catch (e) {
     if (!(e instanceof UserError)) console.error(e);
-    postMessage({ id, error: e instanceof UserError ? e.message : e instanceof RangeError ? 'This file is too big for this browser to hold in memory. Split it, for example by year, or close other tabs and try again.' : 'Something in this file could not be processed. Save a fresh copy as CSV and try again. If it still fails, remove unusual columns one at a time.' });
+    postMessage({ id, error: e instanceof UserError ? e.message : e instanceof RangeError && bytes > 10 * 1024 * 1024 ? 'This file is too big for this browser to hold in memory. Split it, for example by year, or close other tabs and try again.' : 'Something in this file could not be processed. Save a fresh copy as CSV and try again. If it still fails, remove unusual columns one at a time.' });
   }
 };
