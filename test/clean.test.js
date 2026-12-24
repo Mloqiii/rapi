@@ -122,6 +122,11 @@ test('category spelling, case and typos', () => {
   assert.deepEqual(vals(one('Size', ['S', 'M', 'L', 'M']), 'Size'), ['S', 'M', 'L', 'M']);
   assert.notEqual(nameKey('1.5'), nameKey('15'));
   assert.ok(oneEditApart('johor', 'jhoor'));
+  const towns = (rare) => new Set(vals(one('Branch', [...Array(20).fill('George Town'), ...Array(20).fill('Ipoh'), rare]), 'Branch')).size;
+  assert.equal(towns('George Twon'), 2, 'swapped letters in a short word are fixed when the rest matches');
+  assert.equal(towns('George Town'), 2);
+  assert.equal(towns('George Torn'), 3, 'a different short word stays apart');
+  assert.equal(towns('Ioph'), 3, 'a short name on its own stays apart');
 });
 
 test('missing words become blank, but NA can be Namibia', () => {

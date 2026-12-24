@@ -66,7 +66,9 @@ function likelyTypo(rare, common) {
   const diff = a.map((w, i) => i).filter((i) => a[i] !== b[i]);
   if (diff.length !== 1) return false;
   const [x, y] = [a[diff[0]], b[diff[0]]];
-  return y.length >= 5 && x[0] === y[0] && oneEditApart(x, y);
+  // Four-letter words are easy to confuse, so they need swapped letters and another word that matches: George Twon
+  const swapped = a.length > 1 && y.length === 4 && [...x].sort().join('') === [...y].sort().join('');
+  return (y.length >= 5 || swapped) && x[0] === y[0] && oneEditApart(x, y);
 }
 
 const median = (sorted) => { const h = (sorted.length - 1) / 2; return (sorted[Math.floor(h)] + sorted[Math.ceil(h)]) / 2; };
