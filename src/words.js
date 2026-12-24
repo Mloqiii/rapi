@@ -15,6 +15,15 @@ export function fmt(v, m = {}, { short = false } = {}) {
   if (m.unit === '%') return `${sign}${s}%`;
   return sign + (m.currency ? SIGNS[m.currency] ?? m.currency + ' ' : '') + s + (m.unit ? ' ' + m.unit : '');
 }
+/** Round axis steps for a chart. */
+export function scale(lo, hi, want = 4) {
+  if (lo === hi) { lo = Math.min(0, lo); hi = hi || 1; }
+  const raw = (hi - lo) / want, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].find((m) => m * p >= raw * 0.999) * p;
+  const a = Math.floor(lo / step + 1e-9) * step, b = Math.ceil(hi / step - 1e-9) * step, ticks = [];
+  for (let v = a; v <= b + step / 1e6; v += step) ticks.push(+v.toPrecision(12));
+  return { lo: a, hi: b, ticks };
+}
+export const axis = (v, m) => fmt(v, { unit: m?.unit === '%' ? '%' : '' }, { short: true });
 export const pct = (v) => { const a = Math.abs(v); return `${a < 10 && a % 1 ? a.toFixed(1) : int(a)}%`; };
 const share = (x) => pct(x * 100);
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
@@ -40,7 +49,7 @@ export function charts(a, roles) {
     const hi = vals.reduce((x, y) => (y[0] > x[0] ? y : x), vals[0] ?? [NaN, 0]), lo = vals.reduce((x, y) => (y[0] < x[0] ? y : x), vals[0] ?? [NaN, 0]);
     const says = vals.length > 1 ? `The highest full ${GRAINS[t.grain].one} was ${t.labels[hi[1]]} (${fmt(hi[0], m)}) and the lowest was ${t.labels[lo[1]]} (${fmt(lo[0], m)}).` : 'There are too few full periods to see a pattern.';
     const part = [t.partialFirst && t.labels[0], t.partialLast && t.labels.at(-1)].filter(Boolean);
-    out.push({ type: 'line', title: `${title(m)} by ${GRAINS[t.grain].one}`, says: says + (part.length ? ` ${list(part)} ${part.length > 1 ? 'are' : 'is'} only partly covered by the data, so ${part.length > 1 ? 'they are' : 'it is'} left out of comparisons.` : ''), labels: t.labels, values: t.values, n: t.n, m, dashFrom: t.partialLast ? t.lastFull : null, wide: true });
+    out.push({ type: 'line', title: `${title(m)} by ${GRAINS[t.grain].one}`, says: says + (part.length ? ` ${list(part)} ${part.length > 1 ? 'are' : 'is'} only partly covered by the data, so ${part.length > 1 ? 'they are' : 'it is'} left out of comparisons.` : ''), labels: t.labels, values: t.values, n: t.n, m, marks: vals.length > 2 && hi[1] !== lo[1] ? [hi[1], lo[1]] : [], dashFrom: t.partialLast ? t.lastFull : null, wide: true });
   }
   a.breakdowns.slice(0, 4).forEach((b) => {
     const items = b.items.slice(0, b.ordered ? 12 : 10), rest = b.items.slice(items.length);
@@ -88,13 +97,13 @@ export function summary(a, table, report, filters) {
   if (filters.length) about.push(`Filters are on (${filters.join(', ')}), so everything below covers ${int(a.rows)} of ${int(a.of)} rows.`);
   if (!a.rows) return { about, findings, caveats };
 
-  findings.push({ head: `${title(m)}: ${fmt(a.all.value, m)}`, text: m.agg === 'sum' && !m.rows ? `That is across ${count(a.all.n, 'row')} with a value, or ${fmt(a.all.mean, m)} on average.` : m.rows ? 'Each row counts once.' : `Based on ${count(a.all.n, 'row')} with a value.` });
+  findings.push({ kind: 'total', head: `${title(m)}: ${fmt(a.all.value, m)}`, text: m.agg === 'sum' && !m.rows ? `That is across ${count(a.all.n, 'row')} with a value, or ${fmt(a.all.mean, m)} on average.` : m.rows ? 'Each row counts once.' : `Based on ${count(a.all.n, 'row')} with a value.` });
   if (a.cmp) {
     const c = a.cmp;
-    findings.push({ head: flat(c, m) ? `No clear change in ${the(m)}` : `${title(m)} is ${c.change > 0 ? 'up' : 'down'} ${moved(c, m)}`, text: `It was ${fmt(c.was, m)} in ${c.base} and ${fmt(c.is, m)} in ${c.now}. ${flat(c, m) && Math.abs(c.change) > 0 ? 'A difference this small is normal from one period to the next. ' : ''}${c.yearAgo ? `Comparing the same ${GRAINS[c.grain].many} a year apart avoids mistaking a seasonal swing for a real change.` : 'There is less than a year of history to compare, so part of this could be seasonal.'}` });
+    findings.push({ kind: flat(c, m) ? 'flat' : c.change > 0 ? 'up' : 'down', head: flat(c, m) ? `No clear change in ${the(m)}` : `${title(m)} is ${c.change > 0 ? 'up' : 'down'} ${moved(c, m)}`, text: `It was ${fmt(c.was, m)} in ${c.base} and ${fmt(c.is, m)} in ${c.now}. ${flat(c, m) && Math.abs(c.change) > 0 ? 'A difference this small is normal from one period to the next. ' : ''}${c.yearAgo ? `Comparing the same ${GRAINS[c.grain].many} a year apart avoids mistaking a seasonal swing for a real change.` : 'There is less than a year of history to compare, so part of this could be seasonal.'}` });
     const d = biggest(a, -1), u = biggest(a, 1);
-    if (m.agg === 'sum' && u && c.change >= 0) findings.push({ head: `${u.name} added the most`, text: `${u.name} (${lower(u.cat)}) went from ${fmt(u.was, m)} to ${fmt(u.is, m)} over the same periods.` });
-    if (m.agg === 'sum' && d && !(u && d.cat === u.cat && d.name === u.name)) findings.push({ head: `${d.name} fell the most`, text: `${d.name} (${lower(d.cat)}) went from ${fmt(d.was, m)} to ${fmt(d.is, m)} over the same periods.` });
+    if (m.agg === 'sum' && u && c.change >= 0) findings.push({ kind: 'up', head: `${u.name} added the most`, text: `${u.name} (${lower(u.cat)}) went from ${fmt(u.was, m)} to ${fmt(u.is, m)} over the same periods.` });
+    if (m.agg === 'sum' && d && !(u && d.cat === u.cat && d.name === u.name)) findings.push({ kind: 'down', head: `${d.name} fell the most`, text: `${d.name} (${lower(d.cat)}) went from ${fmt(d.was, m)} to ${fmt(d.is, m)} over the same periods.` });
   }
   if (m.agg === 'sum') for (const b of a.breakdowns.slice(0, 2)) {
     const total = b.items.reduce((s, x) => s + x.value, 0) + b.blank;
@@ -102,17 +111,17 @@ export function summary(a, table, report, filters) {
     const by = [...b.items].sort((x, y) => y.value - x.value);
     let run = 0, k = 0;
     while (k < by.length && run < total * 0.8) run += by[k++].value;
-    findings.push(b.k >= 5 && k <= b.k / 2 ? { head: `${k} of ${b.k} ${lower(b.cat)} values make up ${share(run / total)}`, text: `They are ${list(by.slice(0, Math.min(k, 5)).map((x) => x.name))}${k > 5 ? ` and ${k - 5} more` : ''}.` } : { head: `${by[0].name} leads by ${lower(b.cat)}`, text: `It accounts for ${share(by[0].value / total)} of the total, compared with ${share(by.at(-1).value / total)} for ${by.at(-1).name}.` });
+    findings.push(b.k >= 5 && k <= b.k / 2 ? { kind: 'top', head: `${k} of ${b.k} ${lower(b.cat)} values make up ${share(run / total)}`, text: `They are ${list(by.slice(0, Math.min(k, 5)).map((x) => x.name))}${k > 5 ? ` and ${k - 5} more` : ''}.` } : { kind: 'top', head: `${by[0].name} leads by ${lower(b.cat)}`, text: `It accounts for ${share(by[0].value / total)} of the total, compared with ${share(by.at(-1).value / total)} for ${by.at(-1).name}.` });
   }
   const seen = new Set();
   for (const g of a.uneven) {
     if (seen.has(g.m.id) || seen.size >= 3) continue;
     seen.add(g.m.id);
-    findings.push({ head: `${g.name} stands out on ${lower(g.m.rate ? g.m.label : g.m.name)}`, text: `${title(g.m)} is ${fmt(g.mean, g.m)} for ${g.name} (${lower(g.cat)}, ${count(g.n, 'row')}) compared with ${fmt(g.rest, g.m)} for everything else. The gap is larger than chance alone would explain.` });
+    findings.push({ kind: 'gap', head: `${g.name} stands out on ${lower(g.m.rate ? g.m.label : g.m.name)}`, text: `${title(g.m)} is ${fmt(g.mean, g.m)} for ${g.name} (${lower(g.cat)}, ${count(g.n, 'row')}) compared with ${fmt(g.rest, g.m)} for everything else. The gap is larger than chance alone would explain.` });
   }
-  if (a.season) findings.push({ head: `${FULL_MONTHS[a.season.month]} is a peak month`, text: `It was among the top three months in ${list(a.season.years.map(String))}, about ${pct(a.season.lift)} above an average month.` });
-  if (a.hist?.topShare > 0.25 && m.agg === 'sum' && a.histOf.id === m.id && a.hist.n >= 50) findings.push({ head: `The largest 10% of rows bring in ${share(a.hist.topShare)}`, text: `Those are the ${count(a.hist.topCount, 'row')} of ${fmt(a.hist.p90, m)} or more.` });
-  if (a.link?.strong) findings.push({ head: `${a.link.x.name} and ${lower(a.link.y.name)} move together`, text: `The correlation is ${a.link.r.toFixed(2)}, where 0 is no link and ${a.link.r > 0 ? '1' : '-1'} is a perfect one. It does not show that one causes the other.` });
+  if (a.season) findings.push({ kind: 'season', head: `${FULL_MONTHS[a.season.month]} is a peak month`, text: `It was among the top three months in ${list(a.season.years.map(String))}, about ${pct(a.season.lift)} above an average month.` });
+  if (a.hist?.topShare > 0.25 && m.agg === 'sum' && a.histOf.id === m.id && a.hist.n >= 50) findings.push({ kind: 'top', head: `The largest 10% of rows bring in ${share(a.hist.topShare)}`, text: `Those are the ${count(a.hist.topCount, 'row')} of ${fmt(a.hist.p90, m)} or more.` });
+  if (a.link?.strong) findings.push({ kind: 'link', head: `${a.link.x.name} and ${lower(a.link.y.name)} move together`, text: `The correlation is ${a.link.r.toFixed(2)}, where 0 is no link and ${a.link.r > 0 ? '1' : '-1'} is a perfect one. It does not show that one causes the other.` });
 
   const blank = table.n && m.col ? m.col.missing : 0;
   if (blank) caveats.push(`${m.col.name} is blank in ${count(blank, 'row')} (${share(blank / table.n)}), and those rows are left out of its figures. Nothing was filled in.`);

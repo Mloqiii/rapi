@@ -1,7 +1,9 @@
-import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+import '@fontsource-variable/figtree/wght.css';
+import '@fontsource-variable/gabarito/wght.css';
 import './style.css';
 import { chartCard, h, table } from './charts.js';
 import { fmt, int } from './words.js';
+import { icon } from './icons.js';
 // Built into the page, so a tab left open during an update never asks for a file that is gone
 import FileWorker from './worker.js?worker&inline';
 
@@ -9,7 +11,12 @@ const $ = (id) => document.getElementById(id), main = $('main');
 /** Like replaceChildren, but skips parts that are not needed. */
 const fill = (host, ...kids) => host.replaceChildren(...kids.filter(Boolean));
 const say = (text) => { $('live').textContent = text; };
-const VIEWS = [['cleaning', 'Cleaning'], ['dashboard', 'Dashboard'], ['summary', 'Summary'], ['plan', 'Business plan']];
+const VIEWS = [
+  ['cleaning', 'Cleaning', 'See every fix with its count, and switch off any you disagree with.'],
+  ['dashboard', 'Dashboard', 'Charts and key figures that all update when you filter.'],
+  ['summary', 'Summary', 'What the numbers say, in plain English, and what to be careful about.'],
+  ['plan', 'Business plan', 'What to do first, why, and how to tell if it worked.'],
+];
 
 // ---------- Worker ----------
 let worker, calls = new Map(), nextId = 0, size = 0;
@@ -47,20 +54,22 @@ function startPage(error) {
   $('restart').hidden = true;
   const input = h('input', { type: 'file', id: 'file', accept: '.csv,.tsv,.txt,.xlsx,.xlsm,text/csv', class: 'sr' });
   input.onchange = () => input.files[0] && load(input.files[0]);
-  main.replaceChildren(h('div', { class: 'wrap start' },
-    h('div', { class: 'pitch' },
-      h('h1', {}, 'Drop in a messy file. Get a clean one, a dashboard and a plan.'),
-      h('div', { class: 'drop' },
-        error ? h('div', { class: 'error', role: 'alert' }, h('strong', {}, 'That file did not work'), h('p', {}, error)) : null,
-        h('p', { class: 'big' }, 'Drag a CSV or Excel file here'),
-        h('div', { class: 'row' }, input, h('label', { for: 'file', class: 'button' }, 'Choose a file'), h('button', { type: 'button', class: 'second', onclick: loadSample }, 'Try a sample')),
-        h('p', { class: 'small' }, 'Up to 1,000,000 rows. CSV up to 200 MB, Excel (.xlsx) up to 40 MB.')),
-      h('p', { class: 'private' }, h('strong', {}, 'Your file stays on this device.'), ' All the work happens in this browser tab, and nothing is uploaded.')),
-    h('figure', { class: 'marked' },
-      h('table', {}, h('caption', { class: 'sr' }, 'Examples of what gets fixed'), h('thead', {}, h('tr', {}, ['Column', 'Before', 'After'].map((x) => h('th', { scope: 'col' }, x)))),
-        h('tbody', {}, FIXES.map(([c, a, b]) => h('tr', {}, h('th', { scope: 'row' }, c), h('td', {}, h('del', {}, a)), h('td', {}, b === 'blank' ? h('i', {}, b) : h('ins', {}, b)))))),
-      h('figcaption', {}, 'Every fix is listed with its count, and you can switch any of them off.')),
-  ));
+  main.replaceChildren(
+    h('div', { class: 'hero' }, h('div', { class: 'wrap start' },
+      h('div', { class: 'pitch' },
+        h('h1', {}, 'Drop in a messy file. Get a clean one, a dashboard and a plan.'),
+        h('div', { class: 'drop' },
+          error ? h('div', { class: 'error', role: 'alert' }, h('strong', {}, 'That file did not work'), h('p', {}, error)) : null,
+          h('p', { class: 'big' }, icon('file', 30), 'Drag a CSV or Excel file here'),
+          h('div', { class: 'row' }, input, h('label', { for: 'file', class: 'button' }, 'Choose a file'), h('button', { type: 'button', class: 'second', onclick: loadSample }, 'Try a sample')),
+          h('p', { class: 'small' }, 'Up to 1,000,000 rows. CSV up to 200 MB, Excel (.xlsx) up to 40 MB.')),
+        h('p', { class: 'private' }, icon('lock'), h('span', {}, h('strong', {}, 'Your file stays on this device.'), ' All the work happens in this browser tab, and nothing is uploaded.'))),
+      h('figure', { class: 'marked' },
+        h('table', {}, h('caption', { class: 'sr' }, 'Examples of what gets fixed'), h('thead', {}, h('tr', {}, ['Column', 'Before', 'After'].map((x) => h('th', { scope: 'col' }, x)))),
+          h('tbody', {}, FIXES.map(([c, a, b], i) => h('tr', { style: `--i:${i}` }, h('th', { scope: 'row' }, c), h('td', {}, h('del', {}, a)), h('td', {}, b === 'blank' ? h('i', {}, b) : h('ins', {}, b)))))),
+        h('figcaption', {}, 'Every fix is listed with its count, and you can switch any of them off.')))),
+    h('section', { class: 'wrap tour' }, h('h2', {}, 'Four steps, done for you'),
+      h('ol', {}, VIEWS.map(([id, label, what]) => h('li', { class: 'hue-' + id }, h('h3', {}, label), h('div', {}, icon(id, 40), h('p', {}, what)))))));
 }
 
 function busy(name) {
@@ -107,12 +116,21 @@ async function loadSample() {
 
 // ---------- Layout after a file is loaded ----------
 function layout() {
-  el.nav = h('nav', { class: 'steps', 'aria-label': 'Steps' }, h('ol', { class: 'wrap' }, VIEWS.map(([id, label]) => h('li', {}, h('a', { href: '#' + id }, label)))));
-  el.filters = h('div', { class: 'filters' });
-  for (const [id] of VIEWS) el[id] = h('section', { class: 'view wrap', id: 'view-' + id });
-  main.replaceChildren(el.nav, el.filters, ...VIEWS.map(([id]) => el[id]));
+  el.nav = h('nav', { class: 'steps', 'aria-label': 'Steps' }, h('ol', { class: 'wrap' }, VIEWS.map(([id, label]) => h('li', { class: 'hue-' + id }, h('a', { href: '#' + id }, label)))));
+  el.filters = h('div', { class: 'filters wrap' });
+  for (const [id] of VIEWS) el[id] = h('section', { class: 'view hue-' + id, id: 'view-' + id }, h('div', { class: 'band' }), h('div', { class: 'slot' }), h('div', { class: 'body wrap' }));
+  main.replaceChildren(el.nav, ...VIEWS.map(([id]) => el[id]));
+  getPdf().catch(() => {});
   drawCleaning(); drawFilters(); analyse();
 }
+/** Each step is a coloured band with the heading, then the filters, then the content. */
+function page(id, band, ...body) {
+  const [top, , rest] = el[id].children;
+  top.replaceChildren(h('div', { class: 'wrap' }, band));
+  fill(rest, ...body);
+}
+// Fetched as soon as a file is opened, so saving still works if the connection drops later
+const getPdf = () => import('./pdf.js');
 function show(result) {
   data = result;
   const m = data.measures[0];
@@ -122,7 +140,7 @@ function go(id, replace) {
   view = id;
   if (location.hash !== '#' + id) history[replace ? 'replaceState' : 'pushState'](null, '', '#' + id);
   for (const [v] of VIEWS) el[v].hidden = v !== id;
-  el.filters.hidden = id === 'cleaning';
+  if (id !== 'cleaning') el[id].children[1].append(el.filters);
   el.nav.querySelectorAll('a').forEach((a) => (a.hash === '#' + id ? a.setAttribute('aria-current', 'step') : a.removeAttribute('aria-current')));
   scrollTo(0, 0);
   main.focus({ preventScroll: true });
@@ -142,15 +160,15 @@ async function reclean() {
     say(`Updated. ${int(data.report.rowsOut)} rows.`);
   } catch (e) { if (mine === turn) startPage(e.message); }
 }
-async function save(type, name, button) {
-  const label = button.textContent;
+async function save(make, name, button) {
+  const label = [...button.childNodes];
   button.disabled = true; button.textContent = 'Preparing';
   try {
-    const url = URL.createObjectURL(await ask(type));
+    const url = URL.createObjectURL(await make());
     h('a', { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (e) { say(e.message); }
-  button.disabled = false; button.textContent = label;
+  } catch (e) { say(e.message); $('problem')?.remove(); button.parentElement.after(h('p', { id: 'problem', role: 'alert' }, 'The file could not be made. Check your connection and try again.')); }
+  button.disabled = false; button.replaceChildren(...label);
   button.focus();
 }
 const kindName = (c) => (c.kind === 'date' ? 'Date' : c.kind === 'number' ? ['Number', c.currency ?? c.unit].filter(Boolean).join(', ') : c.idName ? 'Label or ID' : 'Text');
@@ -175,9 +193,9 @@ function drawCleaning() {
     if (examples) examples.ontoggle = () => (examples.open ? open.add(r.id) : open.delete(r.id));
     return h('li', { class: r.on ? '' : 'off' }, box, h('div', {}, h('label', { for: id }, r.label), h('p', { id: id + '-why', class: 'small' }, r.why), examples), h('b', { class: 'count' }, r.on ? int(r.count) : 'Off'));
   };
-  const clean = h('button', { type: 'button', class: 'second', id: 'dl-clean' }, 'Download cleaned file'), log = h('button', { type: 'button', class: 'quiet', id: 'dl-log' }, 'Download change log');
-  clean.onclick = () => save('download', `${stem}-clean.csv`, clean);
-  log.onclick = () => save('log', `${stem}-changes.csv`, log);
+  const clean = h('button', { type: 'button', class: 'second', id: 'dl-clean' }, icon('download'), 'Download cleaned file'), log = h('button', { type: 'button', class: 'quiet', id: 'dl-log' }, 'Download change log');
+  clean.onclick = () => save(() => ask('download'), `${stem}-clean.csv`, clean);
+  log.onclick = () => save(() => ask('log'), `${stem}-changes.csv`, log);
   const sheets = file.sheets?.length > 1 ? h('label', { class: 'inline' }, 'Sheet ', h('select', { id: 'sheet', onchange: async (e) => {
     const mine = ++turn; off = new Set(); dateOrder = 'auto';
     try { const r = await ask('sheet', { index: +e.target.value }); if (mine === turn) { show(r); drawCleaning(); drawFilters(); analyse(); } } catch (x) { if (mine === turn) startPage(x.message); }
@@ -185,10 +203,11 @@ function drawCleaning() {
   if (data.sheet != null) file.sheet = data.sheet;
 
   el.cleaning.removeAttribute('aria-busy');
-  fill(el.cleaning,
+  page('cleaning', [
     h('h1', {}, `${int(report.rowsOut)} clean ${report.rowsOut === 1 ? 'row' : 'rows'}, ready to use`),
-    h('p', { class: 'lede' }, `The file had ${int(report.rowsIn)} rows and ${int(report.colsIn)} columns. ${fixes ? `${int(fixes)} fixes were made, and each one is listed below.` : 'Nothing needed fixing.'}${data.flagged ? ` ${int(data.flagged)} ${data.flagged === 1 ? 'row is' : 'rows are'} flagged for you to check.` : ''}`),
-    h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => go('dashboard') }, 'See the dashboard'), clean, log, sheets),
+    h('p', { class: 'lede' }, fixes ? 'Every fix is listed below, and you can switch any of them off.' : 'Nothing needed fixing.'),
+    h('dl', { class: 'tally' }, [['Rows in your file', report.rowsIn], ['Rows removed', report.rowsIn - report.rowsOut], ['Fixes made', fixes], [data.flagged === 1 ? 'Row to check' : 'Rows to check', data.flagged]].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, int(v))))),
+    h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => go('dashboard') }, 'See the dashboard'), clean, log, sheets)],
     notes.length ? h('section', { class: 'check' + (notes[0].urgent ? ' now' : '') }, h('h2', {}, notes[0].urgent ? 'Please check' : 'How unclear values were read'), h('ul', {}, notes.map((x) => h('li', { class: x.urgent ? 'urgent' : '' }, x.text))), dateNotes.length || dateOrder !== 'auto' ? orderPicker() : null) : null,
     h('section', {}, h('h2', {}, 'What was changed'), h('p', { class: 'small' }, 'Switch off anything you do not want. The dashboard, summary and plan update to match.'),
       h('ul', { class: 'rules' }, active.map(rule)),
@@ -209,7 +228,7 @@ function drawFilters() {
   const box = h('input', { type: 'checkbox', id: 'skip' });
   box.onchange = () => { filters.skipFlagged = box.checked; analyse(); };
   el.skip = box;
-  el.filters.replaceChildren(h('details', { class: 'wrap', open: innerWidth > 760 }, h('summary', {}, 'Filters'), h('div', { class: 'controls' },
+  el.filters.replaceChildren(h('details', { open: innerWidth > 760 }, h('summary', {}, 'Filters'), h('div', { class: 'controls' },
     data.measures.length > 1 ? pick('Main figure', data.measures.map((m) => [m.id, m.name]), filters.measure, (v) => { const m = data.measures.find((x) => x.id === v); filters.measure = v; filters.good = m.good; goal.querySelector('select').value = m.good; }) : null,
     goal, d ? [day('From', 'from'), day('To', 'to')] : null,
     data.filters.map((c) => pick(c.name, [['', 'All'], ...c.values.map((v) => [v, v])], '', (v) => { if (v) filters.cats[c.name] = v; else delete filters.cats[c.name]; })),
@@ -230,37 +249,40 @@ async function analyse() {
   if (view !== 'cleaning') say(`Showing ${int(r.rows)} of ${int(r.of)} rows.`);
 }
 const scope = (r) => { const on = activeFilters(); return on.length ? `Showing ${int(r.rows)} of ${int(r.of)} rows (${on.join(', ')}).` : `Showing all ${int(r.of)} rows.`; };
-const empty = (title) => [h('h1', {}, title), h('div', { class: 'card' }, h('h3', {}, 'No rows match these filters'), h('p', {}, 'Widen the dates or set a filter back to All.'))];
+const empty = (title) => [[h('h1', {}, title)], h('div', { class: 'card' }, h('h3', {}, 'No rows match these filters'), h('p', {}, 'Widen the dates or set a filter back to All.'))];
 
+const stat = (k) => h('div', { class: k.tone ?? '' }, h('dt', {}, k.label), h('dd', { title: k.full }, k.value));
 function drawDashboard(r) {
-  if (!r.rows) return fill(el.dashboard, ...empty('Dashboard'));
+  if (!r.rows) return page('dashboard', ...empty('Dashboard'));
   const warn = r.flagMatters ? h('div', { class: 'warn' }, h('p', {}, r.flagText), h('button', { type: 'button', class: 'second', onclick: () => { el.skip.checked = filters.skipFlagged = true; analyse(); } }, 'Leave them out')) : null;
-  fill(el.dashboard, h('h1', {}, 'Dashboard'), h('p', { class: 'lede' }, scope(r)), warn,
-    h('dl', { class: 'kpis' }, r.kpis.map((k) => h('div', { class: k.tone ?? '' }, h('dt', {}, k.label), h('dd', { title: k.full }, k.value)))),
+  page('dashboard', [h('h1', {}, 'Dashboard'), h('p', { class: 'lede' }, scope(r))], warn,
+    h('div', { class: 'kpis' }, h('dl', { class: 'lead' }, stat(r.kpis[0])), h('dl', { class: 'more' }, r.kpis.slice(1).map(stat))),
     r.charts.length ? h('div', { class: 'cards' }, r.charts.map(chartCard)) : h('div', { class: 'card' }, h('h3', {}, 'There is not enough here to chart'), h('p', {}, 'Charts need at least a few rows with a number, a date or a repeated label.')),
     next('summary', 'Read the summary'));
 }
 function drawSummary(r) {
-  if (!r.rows) return fill(el.summary, ...empty('Summary'));
+  if (!r.rows) return page('summary', ...empty('Summary'));
   const s = r.summary;
-  fill(el.summary, h('h1', {}, 'Summary'), h('p', { class: 'lede' }, scope(r)),
+  page('summary', [h('h1', {}, 'Summary'), h('p', { class: 'lede' }, scope(r))],
+    h('section', {}, h('h2', {}, 'Main findings'), h('ul', { class: 'findings' }, s.findings.map((f) => h('li', { class: f.kind }, icon(f.kind), h('div', {}, h('h3', {}, f.head), h('p', {}, f.text)))))),
     h('section', {}, h('h2', {}, 'What this data is'), s.about.map((t) => h('p', {}, t))),
-    h('section', {}, h('h2', {}, 'Main findings'), h('ul', { class: 'findings' }, s.findings.map((f) => h('li', {}, h('h3', {}, f.head), h('p', {}, f.text))))),
     r.charts.length ? h('section', {}, h('h2', {}, 'What each chart shows'), h('dl', { class: 'explain' }, r.charts.map((c) => [h('dt', {}, c.title), h('dd', {}, c.says)]))) : null,
-    h('section', {}, h('h2', {}, 'What to be careful about'), s.caveats.length ? h('ul', {}, s.caveats.map((t) => h('li', {}, t))) : h('p', {}, 'No problems were found that would change these results.')),
+    h('section', { class: 'check now' }, h('h2', {}, 'What to be careful about'), s.caveats.length ? h('ul', {}, s.caveats.map((t) => h('li', {}, t))) : h('p', {}, 'No problems were found that would change these results.')),
     next('plan', 'See the business plan'));
 }
 function drawPlan(r) {
-  if (!r.rows) return fill(el.plan, ...empty('Business plan'));
+  if (!r.rows) return page('plan', ...empty('Business plan'));
   const p = r.plan;
-  const print = h('button', { type: 'button', onclick: () => window.print() }, 'Print or save as PDF');
-  fill(el.plan, h('h1', {}, 'Business plan'),
+  const pdf = h('button', { type: 'button', id: 'dl-pdf' }, icon('download'), 'Download report (PDF)');
+  pdf.onclick = () => save(async () => new Blob([await (await getPdf()).buildReport(r, { name: file.name, scope: scope(r) })], { type: 'application/pdf' }), `${file.name.replace(/\.[^.]+$/, '')}-report.pdf`, pdf);
+  const print = h('button', { type: 'button', class: 'quiet', onclick: () => window.print() }, 'Print');
+  page('plan', [h('h1', {}, 'Business plan'),
     h('p', { class: 'lede' }, `${p.actions.length ? 'The most pressing actions come first. ' : ''}Every number comes from your file. ${scope(r)}`),
-    h('div', { class: 'row noprint' }, print),
-    p.actions.length ? h('ol', { class: 'actions' }, p.actions.map((x) => h('li', { class: 'card' },
+    h('div', { class: 'row noprint' }, pdf, print)],
+    p.actions.length ? h('ol', { class: 'actions' }, p.actions.map((x) => h('li', {},
       h('div', { class: 'head' }, h('h2', {}, x.title), h('span', { class: 'priority ' + x.priority.toLowerCase() }, x.priority + ' priority')),
       h('p', {}, x.why), h('ul', {}, x.steps.map((s) => h('li', {}, s))),
-      h('dl', {}, [['How to measure success', x.measure], ['Suggested timeframe', x.time], ['Risk', x.risk], ['Assumption', x.assume]].map(([a, b]) => h('div', {}, h('dt', {}, a), h('dd', {}, b))))))) : h('div', { class: 'card' }, h('h3', {}, 'The data does not point to a clear action'), h('p', {}, 'No group or period stands out by more than chance would explain. That is a result too: there is no reason here to change course.')),
+      h('dl', {}, [['target', 'How to measure success', x.measure], ['clock', 'Suggested timeframe', x.time], ['gap', 'Risk', x.risk], ['assume', 'Assumption', x.assume]].map(([i, a, b]) => h('div', {}, h('dt', {}, icon(i, 20), a), h('dd', {}, b))))))) : h('div', { class: 'card' }, h('h3', {}, 'The data does not point to a clear action'), h('p', {}, 'No group or period stands out by more than chance would explain. That is a result too: there is no reason here to change course.')),
     p.missing.length ? h('section', {}, h('h2', {}, 'What would make this plan stronger'), h('ul', {}, p.missing.map((t) => h('li', {}, `Add ${t}.`)))) : null,
     h('section', {}, h('h2', {}, 'Assumptions behind the plan'), h('ul', {}, p.assumptions.map((t) => h('li', {}, t)))));
 }

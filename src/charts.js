@@ -1,5 +1,5 @@
 // Small dependency-free SVG and HTML charts, with tooltips, keyboard access and a table for each.
-import { fmt, int } from './words.js';
+import { axis, fmt, int, scale } from './words.js';
 
 const NS = 'http://www.w3.org/2000/svg', SVG = new Set(['svg', 'path', 'line', 'circle', 'rect', 'text', 'g']);
 export function h(tag, attrs = {}, ...kids) {
@@ -27,15 +27,6 @@ export function table(head, rows) {
   return h('div', { class: 'scroll', tabindex: 0, role: 'region', 'aria-label': 'Table' }, h('table', {}, h('thead', {}, h('tr', {}, head.map((c) => h('th', { scope: 'col' }, c)))), h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, String(c ?? ''))))))));
 }
 
-function scale(lo, hi, want = 4) {
-  if (lo === hi) { lo = Math.min(0, lo); hi = hi || 1; }
-  const raw = (hi - lo) / want, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].find((m) => m * p >= raw * 0.999) * p;
-  const a = Math.floor(lo / step + 1e-9) * step, b = Math.ceil(hi / step - 1e-9) * step, ticks = [];
-  for (let v = a; v <= b + step / 1e6; v += step) ticks.push(+v.toPrecision(12));
-  return { lo: a, hi: b, ticks };
-}
-const axis = (v, m) => fmt(v, { unit: m?.unit === '%' ? '%' : '' }, { short: true });
-
 /** Redraws a chart whenever its box changes width. */
 function responsive(draw) {
   const host = h('div', { class: 'chart' });
@@ -55,7 +46,7 @@ function frame(W, H, L, R, T, B, y, m, label) {
 function line(c) {
   const { labels, values, m, n } = c, seen = values.filter((v) => v != null);
   return responsive((W) => {
-    const H = 280, L = 54, R = 16, T = 12, B = 30, N = labels.length;
+    const H = 280, L = 54, R = 16, T = 26, B = 30, N = labels.length;
     const y = scale(m.agg === 'sum' ? Math.min(0, ...seen) : Math.min(...seen), Math.max(...seen));
     const { svg, Y } = frame(W, H, L, R, T, B, y, m, `${c.title}. ${c.says}`), X = (i) => L + ((W - L - R) * i) / (N - 1);
     svg.setAttribute('tabindex', 0);
@@ -64,7 +55,12 @@ function line(c) {
     const path = (a, b) => { let d = '', pen = false; for (let i = a; i <= b; i++) { if (values[i] == null) { pen = false; continue; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(values[i]).toFixed(1)}`; pen = true; } return d; };
     const solid = c.dashFrom ?? N - 1;
     const stroke = { fill: 'none', stroke: 'var(--s1)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
+    if (y.lo === 0 && values.every((v) => v != null)) svg.append(h('path', { d: `${path(0, solid)}L${X(solid).toFixed(1)} ${Y(0)}L${X(0)} ${Y(0)}z`, fill: 'var(--s1)', 'fill-opacity': 0.12 }));
     svg.append(h('path', { d: path(0, solid), ...stroke }));
+    c.marks.forEach((i, k) => {
+      const low = k && Y(values[i]) < H - B - 24, s = fmt(values[i], m, { short: true }), side = Math.min(X(i) - L, W - R - X(i)) < 30 ? (X(i) < W / 2 ? 'start' : 'end') : 'middle';
+      svg.append(h('circle', { cx: X(i), cy: Y(values[i]), r: 5, fill: 'var(--s1)', stroke: 'var(--surface)', 'stroke-width': 2 }), h('text', { x: X(i), y: Y(values[i]) + (low ? 21 : -11), 'text-anchor': side, class: 'mark' }, s));
+    });
     if (solid < N - 1) svg.append(h('path', { d: path(solid, N - 1), ...stroke, 'stroke-dasharray': '3 5' }));
     if (N <= 40) values.forEach((v, i) => { if (v != null && values[i - 1] == null && values[i + 1] == null) svg.append(h('circle', { cx: X(i), cy: Y(v), r: 4, fill: 'var(--s1)' })); });
     const cur = svg.appendChild(h('g'));

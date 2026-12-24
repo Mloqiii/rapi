@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { parseCsv, readFile } from '../src/parse.js';
 import { clean } from '../src/clean.js';
 import { compute, describe } from '../src/analyse.js';
-import { charts, flagMatters, fmt, kpis, plan, summary } from '../src/words.js';
+import { PDFDocument } from 'pdf-lib';
+import { buildReport } from '../src/pdf.js';
+import { charts, flagMatters, flagText, fmt, kpis, plan, summary } from '../src/words.js';
 
 const load = (csv) => { const { table, report } = clean(parseCsv(csv).raw); return { table, report, roles: describe(table) }; };
 const all = (d, f = {}, filters = []) => { const a = compute(d.table, d.roles, f); return { a, charts: charts(a, d.roles), kpis: kpis(a, d.table), summary: summary(a, d.table, d.report, filters), plan: plan(a, d.table, d.report) }; };
@@ -154,4 +156,14 @@ test('the sample file: planted problems and stories are found', async () => {
   assert.ok(flagMatters(all(d).a));
   const r = all(d, { skipFlagged: true }), titles = r.plan.actions.map((x) => x.title).join('|');
   assert.match(titles, /Lighting/); assert.match(titles, /Win back Johor Bahru/); assert.match(titles, /November/);
+});
+
+test('the report is a real PDF, whatever the names contain', async () => {
+  const csv = (name) => 'Order ID,Date,Shop,Amount\n' + Array.from({ length: 200 }, (_, i) => `T${i},${month(i % 20)}-05,${i % 3 ? name : 'North'},${50 + (i % 7) * 10}`).join('\n');
+  for (const name of ['South', '\u5409\u9686\u5761', 'x'.repeat(300)]) {
+    const d = load(csv(name)), r = all(d);
+    const bytes = await buildReport({ ...r, flagMatters: true, flagText: flagText(r.a) }, { name: `${name}.csv`, scope: 'Showing all 200 rows.' });
+    assert.equal(Buffer.from(bytes.slice(0, 5)).toString(), '%PDF-');
+    assert.ok((await PDFDocument.load(bytes)).getPageCount() >= 3);
+  }
 });

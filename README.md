@@ -10,7 +10,7 @@ Your file never leaves your device. Everything runs in the browser, with no serv
 1. **Cleaning:** fixes duplicates, blank rows, title lines, total rows, stray spaces, mixed dates, currency text, inconsistent names and typos. Every rule shows its count with before and after examples, and can be switched off. You can download the cleaned file and a log of every change
 2. **Dashboard:** picks key figures and charts to suit the columns, with filters that update everything
 3. **Summary:** what the data is, the main findings, what each chart shows and what to be careful about
-4. **Business plan:** prioritised actions with the reason, how to measure success, timeframe, risk and assumption. It prints to PDF
+4. **Business plan:** prioritised actions with the reason, how to measure success, timeframe, risk and assumption. The whole report downloads as a PDF
 
 Press **Try a sample** to see it on invented shop orders with these problems built in.
 
@@ -32,6 +32,7 @@ The text comes from tested rules, so the same file always gives the same answer.
 | `src/clean.js` | The cleaning rules, change log and export |
 | `src/analyse.js` | Works out what each column is for and does the maths |
 | `src/words.js` | Turns the numbers into findings and actions |
+| `src/pdf.js` | Writes the report as a PDF, without using a printer |
 | `src/worker.js` | Runs all of the above in the background so the page stays responsive |
 | `src/main.js`, `src/charts.js` | The interface and charts |
 
@@ -63,6 +64,6 @@ npm test
 npm run build    # writes dist/
 ```
 
-Built with [Papa Parse](https://www.papaparse.com), [read-excel-file](https://www.npmjs.com/package/read-excel-file) and the [Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont/) typeface.
+Built with [Papa Parse](https://www.papaparse.com), [read-excel-file](https://www.npmjs.com/package/read-excel-file), [pdf-lib](https://pdf-lib.js.org) and the [Gabarito](https://fonts.google.com/specimen/Gabarito) and [Figtree](https://fonts.google.com/specimen/Figtree) typefaces.
 
 **Muhammad Luqman** · [LinkedIn](https://linkedin.com/in/luqman-rose)
